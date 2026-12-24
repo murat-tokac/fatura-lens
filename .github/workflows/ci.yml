@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build -c Release
+      - run: dotnet test -c Release --no-build
+
+      - name: Get the official Peppol examples
+        uses: actions/checkout@v4
+        with:
+          repository: OpenPeppol/peppol-bis-invoice-3
+          path: peppol
+          sparse-checkout: rules/examples
+
+      - name: Check them
+        run: |
+          dotnet run -c Release --no-build --project src/FaturaLens.Cli -- peppol/rules/examples/*.xml > result.txt || test $? -eq 1
+          cat result.txt
+          test "$(grep -c ' Peppol ' result.txt)" -ge 10
+          ! grep -E '^  [x!] ' result.txt | grep -v 'SE1212341234123412'
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet publish src/FaturaLens.Web -c Release -o site
+      - name: Set the base path for GitHub Pages
+        run: |
+          sed -i 's|<base href="/" />|<base href="/fatura-lens/" />|' site/wwwroot/index.html
+          grep -q '<base href="/fatura-lens/" />' site/wwwroot/index.html
+          rm -f site/wwwroot/index.html.br site/wwwroot/index.html.gz
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/wwwroot
+      - id: pages
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fatura Lens: e-invoice reader and checker</title>
+    <meta name="description" content="Read and check Turkish e-Fatura, Peppol, Romanian e-Factura and XRechnung files in your browser. Nothing is uploaded." />
+    <meta property="og:title" content="Fatura Lens" />
+    <meta property="og:description" content="Read any e-invoice and see what is wrong with it. Runs in your browser, nothing is uploaded." />
+    <meta property="og:image" content="https://murat-tokac.github.io/fatura-lens/preview.png" />
+    <meta property="og:url" content="https://murat-tokac.github.io/fatura-lens/" />
+    <base href="/" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="preload" id="webassembly" />
+    <link rel="stylesheet" href="css/app.css" />
+    <script type="importmap"></script>
+</head>
+
+<body>
+    <div id="app">
+        <p class="loading">Fatura Lens…</p>
+    </div>
+
+    <div id="blazor-error-ui">
+        Something went wrong. <a href=".">Reload the page</a>
+    </div>
+    <script src="js/app.js"></script>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
+</body>
+
+</html>

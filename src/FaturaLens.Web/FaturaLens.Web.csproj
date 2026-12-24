@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.16" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FaturaLens.Core\FaturaLens.Core.csproj" />
+  </ItemGroup>
+
+  <!-- The samples live once in the repository root and are copied into the site before every build. -->
+  <Target Name="CopySamples" BeforeTargets="AssignTargetPaths;ResolveStaticWebAssetsInputs">
+    <ItemGroup>
+      <SampleFile Include="..\..\samples\*.xml" />
+    </ItemGroup>
+    <Copy SourceFiles="@(SampleFile)" DestinationFolder="wwwroot\samples" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <Content Include="@(SampleFile->'wwwroot\samples\%(Filename)%(Extension)')" Exclude="@(Content)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

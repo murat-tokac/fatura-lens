@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FaturaLens.Core/FaturaLens.Core.csproj" />
+    <Project Path="src/FaturaLens.Cli/FaturaLens.Cli.csproj" />
+    <Project Path="src/FaturaLens.Web/FaturaLens.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FaturaLens.Core.Tests/FaturaLens.Core.Tests.csproj" />
+  </Folder>
+</Solution>

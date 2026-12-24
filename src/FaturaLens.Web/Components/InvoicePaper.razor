@@ -1,0 +1,164 @@
+<div class="desk">
+    <article class="paper">
+        <div class="paper-head">
+            <div>
+                <p class="kind">@Ui.FormatName(Invoice.Format) · @(Invoice.IsCreditNote ? Ui.T("Credit note", "İade faturası") : Ui.T("Invoice", "Fatura"))</p>
+                <h2 class="@Hit("number")">@(Invoice.Number ?? "–")</h2>
+            </div>
+            <dl class="facts">
+                <div class="@Hit("date")"><dt>@Ui.T("Issued", "Tarih")</dt><dd>@Ui.Date(Invoice.IssueDate)</dd></div>
+                @if (Invoice.DueDate is not null)
+                {
+                    <div><dt>@Ui.T("Due", "Vade")</dt><dd>@Ui.Date(Invoice.DueDate)</dd></div>
+                }
+                <div class="@Hit("type")"><dt>@Ui.T("Type", "Tip")</dt><dd>@(Invoice.TypeCode ?? "–")</dd></div>
+                <div class="@Hit("currency")"><dt>@Ui.T("Currency", "Para birimi")</dt><dd>@(Invoice.Currency ?? "–")</dd></div>
+            </dl>
+        </div>
+
+        <div class="parties">
+            @PartyBlock(Ui.T("Seller", "Satıcı"), Invoice.Seller, "seller")
+            @PartyBlock(Ui.T("Buyer", "Alıcı"), Invoice.Buyer, "buyer")
+        </div>
+
+        <div class="table-scroll" tabindex="0" role="region" aria-label="@Ui.T("Invoice lines", "Fatura satırları")">
+            <table>
+                <thead>
+                    <tr>
+                        <th>@Ui.T("Item", "Mal / hizmet")</th>
+                        <th class="n">@Ui.T("Quantity", "Miktar")</th>
+                        <th class="n">@Ui.T("Price", "Fiyat")</th>
+                        @if (_hasAdjustments)
+                        {
+                            <th class="n">@Ui.T("Discount", "İskonto")</th>
+                        }
+                        <th class="n">@Ui.T("Tax", "Vergi")</th>
+                        <th class="n">@Ui.T("Net", "Tutar")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var line in Invoice.Lines)
+                    {
+                        <tr class="@Hit($"line:{line.Id}")">
+                            <td>@(line.Name ?? "–")</td>
+                            <td class="n">@Ui.Number(line.Quantity) @Ui.Unit(line.UnitCode)</td>
+                            <td class="n">@Ui.Number(line.UnitPrice)</td>
+                            @if (_hasAdjustments)
+                            {
+                                <td class="n">@(line.Allowances == line.Charges ? "" : Ui.Money(line.Allowances - line.Charges))</td>
+                            }
+                            <td class="n">@(line.TaxPercent is { } p ? (Ui.Turkish ? $"%{Ui.Number(p)}" : $"{Ui.Number(p)}%") : "–")</td>
+                            <td class="n">@Ui.Money(line.NetAmount)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <dl class="totals">
+            @Total(Ui.T("Lines", "Mal / hizmet toplamı"), Invoice.Totals.LineExtension, "total:lines")
+            @if (Invoice.Totals.Allowances is not (null or 0))
+            {
+                @Total(Ui.T("Discounts", "Toplam iskonto"), -Invoice.Totals.Allowances, "")
+            }
+            @if (Invoice.Totals.Charges is not (null or 0))
+            {
+                @Total(Ui.T("Charges", "Toplam artırım"), Invoice.Totals.Charges, "")
+            }
+            @Total(Ui.T("Total without tax", "Vergiler hariç"), Invoice.Totals.TaxExclusive, "total:exclusive")
+            @Total(Ui.T("Tax", "Vergi"), Invoice.TaxAmount, "tax")
+            @Total(Ui.T("Total with tax", "Vergiler dahil"), Invoice.Totals.TaxInclusive, "total:inclusive")
+            @if (Invoice.WithheldAmount != 0)
+            {
+                @Total(Ui.T("Withheld VAT", "KDV tevkifatı"), -Invoice.WithheldAmount, "withheld")
+            }
+            @if (Invoice.Totals.Prepaid is not (null or 0))
+            {
+                @Total(Ui.T("Already paid", "Ön ödeme"), -Invoice.Totals.Prepaid, "")
+            }
+            @if (Invoice.Totals.Rounding is not (null or 0))
+            {
+                @Total(Ui.T("Rounding", "Yuvarlama"), Invoice.Totals.Rounding, "")
+            }
+            <div class="payable @Hit("total:payable")">
+                <dt>@Ui.T("To pay", "Ödenecek")</dt>
+                <dd>@Ui.Money(Invoice.Totals.Payable) @Invoice.Currency</dd>
+            </div>
+        </dl>
+
+        @if (Invoice.PaymentAccounts.Count > 0 || Invoice.Notes.Count > 0 || Invoice.PaymentTerms is not null || Invoice.Uuid is not null)
+        {
+            <div class="extra">
+                @foreach (var account in Invoice.PaymentAccounts)
+                {
+                    <p class="@Hit("payment")">@(TaxNumbers.LooksLikeIban(account) ? "IBAN" : Ui.T("Account", "Hesap")): @account</p>
+                }
+                @if (Invoice.PaymentTerms is not null)
+                {
+                    <p>@Invoice.PaymentTerms</p>
+                }
+                @foreach (var note in Invoice.Notes)
+                {
+                    <p>@note</p>
+                }
+                @if (Invoice.Uuid is not null)
+                {
+                    <p class="@Hit("uuid")">ETTN / UUID: @Invoice.Uuid</p>
+                }
+            </div>
+        }
+    </article>
+
+    <aside class="findings" aria-live="polite">
+        @if (Findings.Count == 0)
+        {
+            <h3 class="ok">@Ui.T("No problems found", "Sorun bulunmadı")</h3>
+            <p>@Ui.T("The sums add up and the tax numbers have valid check digits.", "Toplamlar tutuyor, vergi numaralarının kontrol haneleri doğru.")</p>
+        }
+        else
+        {
+            <h3>@Ui.T(Findings.Count == 1 ? "1 thing to fix" : $"{Findings.Count} things to fix", $"Düzeltilecek {Findings.Count} şey")</h3>
+            <ol>
+                @foreach (var finding in Findings)
+                {
+                    <li class="@(finding.Severity == Severity.Error ? "bad" : "warn")">
+                        <p>@Ui.Message(finding)</p>
+                        <small>@(finding.Severity == Severity.Error ? Ui.T("Error", "Hata") : Ui.T("Warning", "Uyarı")) · @finding.Rule</small>
+                    </li>
+                }
+            </ol>
+        }
+    </aside>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Invoice Invoice { get; set; } = null!;
+    [Parameter, EditorRequired] public IReadOnlyList<Finding> Findings { get; set; } = [];
+    [Parameter, EditorRequired] public Ui Ui { get; set; } = null!;
+
+    private bool _hasAdjustments;
+
+    protected override void OnParametersSet() =>
+        _hasAdjustments = Invoice.Lines.Any(l => l.Allowances != l.Charges);
+
+    /// <summary>Marks the part of the invoice that a finding points to, like a red pen on paper.</summary>
+    private string Hit(string target)
+    {
+        var severities = Findings.Where(f => f.Target == target).Select(f => f.Severity).ToList();
+        return severities.Count == 0 ? "" : severities.Contains(Severity.Error) ? "hit bad" : "hit warn";
+    }
+
+    private RenderFragment Total(string label, decimal? value, string target) =>
+        @<div class="@Hit(target)"><dt>@label</dt><dd>@Ui.Money(value)</dd></div>;
+
+    private RenderFragment PartyBlock(string title, Party party, string target) =>
+        @<section class="@Hit(target)">
+            <h3>@title</h3>
+            <p class="party-name">@(party.Name ?? "–")</p>
+            @if (party.TaxId is not null)
+            {
+                <p>@party.TaxIdScheme @party.TaxId@(party.TaxOffice is not null ? $" · {party.TaxOffice}" : "")</p>
+            }
+            <p>@party.Address</p>
+        </section>;
+}

@@ -1,0 +1,185 @@
+@namespace FaturaLens.Web.Pages
+@inject HttpClient Http
+@inject IJSRuntime Js
+@inject NavigationManager Navigation
+
+<header class="top">
+    <h1>Fatura Lens</h1>
+    <nav>
+        <button class="link" @onclick="SwitchLanguage" lang="@(_ui.Turkish ? "en" : "tr")">@(_ui.Turkish ? "English" : "Türkçe")</button>
+        <a href="https://github.com/murat-tokac/fatura-lens">GitHub</a>
+    </nav>
+</header>
+
+<main>
+    <section class="intro @(_files.Count > 0 ? "compact" : "")">
+        @if (_files.Count == 0)
+        {
+            <h2>@_ui.T("Read any e-invoice. See what is wrong with it.", "e-Faturayı aç, oku, hatasını gör.")</h2>
+            <p>
+                @_ui.T("Opens Turkish e-Fatura, Peppol, Romanian e-Factura and XRechnung XML files and checks the sums, tax numbers and IBANs.",
+                       "Türk e-Fatura, Peppol, Romanya e-Factura ve XRechnung XML dosyalarını açar; toplamları, vergi numaralarını ve IBAN'ları kontrol eder.")
+            </p>
+        }
+
+        <label class="drop @(_dragging ? "over" : "")" @ondragenter="() => _dragging = true" @ondragleave="() => _dragging = false" @ondrop="() => _dragging = false">
+            <InputFile OnChange="OpenFiles" multiple accept=".xml,text/xml,application/xml" />
+            <strong>@_ui.T("Choose XML files or drop them here", "XML dosyalarını seç ya da buraya bırak")</strong>
+            <span>@_ui.T("Files stay in your browser. Nothing is uploaded.", "Dosyalar tarayıcında kalır, hiçbir yere yüklenmez.")</span>
+        </label>
+
+        <p class="samples">
+            @_ui.T("No file at hand? Try:", "Elinde dosya yok mu? Dene:")
+            <button class="link" @onclick='() => OpenSample("tr-with-mistakes")'>@_ui.T("e-Fatura with mistakes", "hatalı e-Fatura")</button>
+            <button class="link" @onclick='() => OpenSample("tr-tevkifat")'>@_ui.T("e-Fatura with withheld VAT", "tevkifatlı e-Fatura")</button>
+            <button class="link" @onclick='() => OpenSample("peppol-invoice")'>@_ui.T("Peppol invoice", "Peppol faturası")</button>
+        </p>
+        @if (_notice is not null)
+        {
+            <p class="notice" role="alert">@_notice</p>
+        }
+    </section>
+
+    @if (_files.Count > 1)
+    {
+        <section class="files">
+            <ul>
+                @foreach (var file in _files)
+                {
+                    <li>
+                        <button class="@(file == _current ? "active" : "")" aria-pressed="@(file == _current ? "true" : "false")" @onclick="() => _current = file">
+                            <span class="mark @Mark(file)" aria-hidden="true"></span>
+                            <span class="file-name">@(file.Invoice?.Number ?? file.Name)</span>
+                            <span class="file-seller">@(file.Invoice?.Seller.Name ?? _ui.Error(file.Error ?? ReadError.NotXml))</span>
+                            <span class="file-total">@(file.Invoice is { } i ? $"{_ui.Money(i.Totals.Payable)} {i.Currency}" : "")</span>
+                            <span class="file-status">@Status(file)</span>
+                        </button>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    @if (_files.Any(f => f.Invoice is not null))
+    {
+        <div class="actions">
+            <button @onclick="DownloadCsv">@_ui.T("Download lines for Excel (CSV)", "Satırları Excel için indir (CSV)")</button>
+            <button @onclick="Clear">@_ui.T("Close all", "Hepsini kapat")</button>
+        </div>
+    }
+
+    @if (_current is { Invoice: { } invoice })
+    {
+        <InvoicePaper @key="_current" Invoice="invoice" Findings="_current.Findings" Ui="_ui" />
+    }
+    else if (_current is { Error: { } error })
+    {
+        <p class="notice" role="alert"><strong>@_current.Name</strong>: @_ui.Error(error)</p>
+    }
+</main>
+
+<footer>
+    @_ui.T("Checks a readable subset of the official rules. It does not verify the e-signature and does not replace official validation.",
+           "Resmi kuralların okunabilir bir bölümünü kontrol eder. E-imzayı doğrulamaz, resmi doğrulamanın yerine geçmez.")
+</footer>
+
+@code {
+    private static readonly string[] SampleNames = ["tr-with-mistakes", "tr-tevkifat", "peppol-invoice"];
+    private const int MaxFiles = 200;
+    private const long MaxBytes = 20 * 1024 * 1024;
+
+    private readonly List<OpenedFile> _files = [];
+    private OpenedFile? _current;
+    private Ui _ui = new(false);
+    private string? _notice;
+    private bool _dragging;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ui = new Ui(await Js.InvokeAsync<string>("faturaLens.language") == "tr");
+
+        // A link such as ?sample=peppol-invoice opens that sample. Only the bundled names are accepted.
+        var query = new Uri(Navigation.Uri).Query;
+        var sample = SampleNames.FirstOrDefault(name => query == $"?sample={name}");
+        if (sample is not null) await OpenSample(sample);
+    }
+
+    private async Task SwitchLanguage()
+    {
+        _ui = new Ui(!_ui.Turkish);
+        _notice = null;
+        await Js.InvokeVoidAsync("faturaLens.setLanguage", _ui.Turkish ? "tr" : "en");
+    }
+
+    private async Task OpenFiles(InputFileChangeEventArgs e)
+    {
+        _notice = e.FileCount > MaxFiles
+            ? _ui.T($"Opened the first {MaxFiles} files.", $"İlk {MaxFiles} dosya açıldı.")
+            : null;
+
+        var opened = new List<OpenedFile>();
+        foreach (var file in e.GetMultipleFiles(Math.Max(e.FileCount, 1)).Take(MaxFiles))
+        {
+            if (file.Size > MaxBytes)
+            {
+                opened.Add(new OpenedFile(file.Name, null, [], ReadError.TooLarge));
+                continue;
+            }
+
+            using var memory = new MemoryStream();
+            await using (var stream = file.OpenReadStream(MaxBytes)) await stream.CopyToAsync(memory);
+            memory.Position = 0;
+            opened.Add(OpenedFile.From(file.Name, memory));
+        }
+        Show(opened);
+    }
+
+    private async Task OpenSample(string name)
+    {
+        _notice = null;
+        try
+        {
+            await using var stream = await Http.GetStreamAsync($"samples/{name}.xml");
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            memory.Position = 0;
+            Show([OpenedFile.From($"{name}.xml", memory)]);
+        }
+        catch (HttpRequestException)
+        {
+            _notice = _ui.T("The sample could not be loaded. Check your connection.", "Örnek yüklenemedi. Bağlantını kontrol et.");
+        }
+    }
+
+    private void Show(List<OpenedFile> opened)
+    {
+        if (opened.Count == 0) return;
+        _files.RemoveAll(f => opened.Any(o => o.Name == f.Name));
+        _files.InsertRange(0, opened);
+        _current = opened[0];
+    }
+
+    private async Task DownloadCsv()
+    {
+        var invoices = _files.Where(f => f.Invoice is not null).Select(f => (f.Name, f.Invoice!));
+        await Js.InvokeVoidAsync("faturaLens.download", "invoices.csv", CsvExport.Write(invoices, decimalComma: _ui.Turkish));
+    }
+
+    private void Clear()
+    {
+        _files.Clear();
+        _current = null;
+        _notice = null;
+    }
+
+    private static string Mark(OpenedFile file) =>
+        file.Invoice is null || file.Errors > 0 ? "bad" : file.Warnings > 0 ? "warn" : "good";
+
+    private string Status(OpenedFile file) => file switch
+    {
+        { Invoice: null } => _ui.T("not opened", "açılamadı"),
+        { Errors: > 0 } => _ui.T(file.Errors == 1 ? "1 error" : $"{file.Errors} errors", $"{file.Errors} hata"),
+        { Warnings: > 0 } => _ui.T(file.Warnings == 1 ? "1 warning" : $"{file.Warnings} warnings", $"{file.Warnings} uyarı"),
+        _ => _ui.T("ok", "sorunsuz")
+    };
+}
