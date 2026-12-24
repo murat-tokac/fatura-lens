@@ -13,15 +13,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
       - run: dotnet build -c Release
       - run: dotnet test -c Release --no-build
 
       - name: Get the official Peppol examples
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: OpenPeppol/peppol-bis-invoice-3
           path: peppol
@@ -46,8 +46,8 @@ jobs:
       name: github-pages
       url: ${{ steps.pages.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
       - run: dotnet publish src/FaturaLens.Web -c Release -o site
@@ -56,8 +56,8 @@ jobs:
           sed -i 's|<base href="/" />|<base href="/fatura-lens/" />|' site/wwwroot/index.html
           grep -q '<base href="/fatura-lens/" />' site/wwwroot/index.html
           rm -f site/wwwroot/index.html.br site/wwwroot/index.html.gz
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site/wwwroot
       - id: pages
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
